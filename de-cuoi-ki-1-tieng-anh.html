@@ -117,6 +117,7 @@ input.txt.ok{border-color:var(--ok);background:var(--ok-soft)}input.txt.no{borde
 .srow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.live{font-style:italic;color:var(--muted);font-size:.9rem}
 .sqt{font-size:1.02rem}.sout{margin:4px 0 0;padding-left:1.2em}.smodel{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sov{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.sovd{margin-top:6px;font-size:.85rem;color:var(--muted)}.sovd summary{cursor:pointer}
 .btn.sm{min-height:34px;padding:3px 10px;font-size:.82rem}.btn.sm.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .btn.rec{background:var(--bad);border-color:var(--bad);animation:pulse 1.2s infinite}@keyframes pulse{50%{opacity:.7}}
 .fb{font-size:.9rem;border-radius:8px;padding:8px 10px}.fb.ok{background:var(--ok-soft)}.fb.no{background:var(--bad-soft)}
@@ -1489,21 +1490,23 @@ function listenSp(id){const E=spExam(S.g,spN());const it=E.items.find(x=>x.id===
   if(TTS)TTS.cancel();
   let r;try{r=new SRC()}catch(e){MICBAD=true;showKb(id);return}
   r.lang="en-US";r.interimResults=true;r.maxAlternatives=3;r.continuous=!!it.long;
-  const finals=[];let alts=[];const live=$(`#sq-${id} .live`);const btn=$(`#sq-${id} [data-srec]`);
-  r.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];if(res.isFinal){finals.push(res[0].transcript);alts=[...res].map(a=>a.transcript)}else interim+=res[0].transcript}
+  const finals=[],confs=[];let alts=[];const live=$(`#sq-${id} .live`);const btn=$(`#sq-${id} [data-srec]`);
+  r.onresult=e=>{let interim="";for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];if(res.isFinal){finals.push(res[0].transcript);if(typeof res[0].confidence==="number"&&res[0].confidence>0)confs.push(res[0].confidence);alts=[...res].map(a=>a.transcript)}else interim+=res[0].transcript}
     if(live)live.textContent=(finals.join(" ")+" "+interim).trim()||"Đang nghe…"};
   r.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"){MICBAD=true;SP_AUTO=false;flash("Trình duyệt chưa cho dùng micro. Con dùng micro trên bàn phím điện thoại, hoặc để bố mẹ nghe và chấm.");showKb(id)}
     else if(e.error==="no-speech")flash("Chưa nghe thấy con nói. Bấm Trả lời và nói to hơn nhé.");};
   r.onend=()=>{REC=null;REC_ID=null;clearTimeout(r._t);if(btn){btn.classList.remove("rec");btn.innerHTML=MICI+"Trả lời"}
     let tx=finals.join(" ").trim();
     if(!it.long&&alts.length>1){let best=null;for(const a of alts){const s=spScore(it,a).sc;if(!best||s>best.s)best={a,s}}if(best)tx=finals.slice(0,-1).concat([best.a]).join(" ").trim()}
-    if(tx)spAnswer(id,tx);else{if(live)live.textContent="";SP_AUTO=false;FAILS++;if(FAILS>=2){showKb(id);flash("Máy chưa nghe được. Con dùng micro trên bàn phím để nói vào ô chữ, hoặc để bố mẹ chấm.")}}};
+    if(tx)spAnswer(id,tx,confs.length?confs.reduce((a,b)=>a+b,0)/confs.length:null);else{if(live)live.textContent="";SP_AUTO=false;FAILS++;if(FAILS>=2){showKb(id);flash("Máy chưa nghe được. Con dùng micro trên bàn phím để nói vào ô chữ, hoặc để bố mẹ chấm.")}}};
   try{r.start()}catch(e){MICBAD=true;showKb(id);return}
   REC=r;REC_ID=id;r._t=setTimeout(()=>recStop(),it.long?75000:10000);
   if(btn){btn.classList.add("rec");btn.innerHTML=MICI+(it.long?"Xong":"Đang nghe… bấm để dừng")}if(live)live.textContent="Đang nghe…"}
 const MICI='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>';
 function showKb(id){const b=$(`#sq-${id} .kb`);if(b){b.hidden=false;const i=$("input",b);if(i)i.focus()}}
-function spAnswer(id,tx){FAILS=0;const E=spExam(S.g,spN());const it=E.items.find(x=>x.id===id);const t=spT(E.id);const {sc,tips}=spScore(it,tx);t.a[id]={tx,sc,tips,ov:null};save();
+function spAnswer(id,tx,conf){FAILS=0;const E=spExam(S.g,spN());const it=E.items.find(x=>x.id===id);const t=spT(E.id);let {sc,tips}=spScore(it,tx);
+  if(conf!=null){if(conf<.45&&sc>0){sc=sc>=1?.5:sc;tips.push("Máy nghe chưa rõ lắm. Con nói chậm, to và rõ từng từ rồi bấm Nói lại.")}else if(conf<.65&&sc>=1)tips.push("Đúng ý rồi, nhưng phát âm còn hơi khó nghe. Con nghe câu mẫu rồi nói lại cho rõ hơn.")}
+  t.a[id]={tx,sc,tips,ov:null,conf};save();
   const el=$("#sq-"+id);if(el)el.outerHTML=spQ(it,t);spBar(E);
   if(sc===1)tone(988,.15,0,"sine",.25),tone(1318,.25,.1,"sine",.25);else if(sc===0)tone(200,.25,0,"square",.12);
   if(SP_AUTO){const i=E.items.indexOf(it);const nx=E.items[i+1];if(nx&&!t.a[nx.id])setTimeout(()=>{if(SP_AUTO)askSp(nx.id,true)},1800);else SP_AUTO=false}}
@@ -1517,9 +1520,9 @@ async function askSp(id,thenListen){const E=spExam(S.g,spN());const it=E.items.f
 function spQ(it,t){const a=t.a[it.id];const v=spVal(a);const showQ=S.g==="1"||it.long||(S.spq||{})[it.id]||a;
   const qtxt=`<div class="sqt"${showQ?"":" hidden"}><b>${esc(it.ex)}</b>${S.g==="1"||it.long?`<span class="meta"> · ${esc(it.vi)}</span>`:""}</div>`;
   const outl=it.long?`<div class="note"><b>Gợi ý ý chính:</b><ul class="sout">${it.out.map(o=>`<li>${esc(o)}</li>`).join("")}</ul></div>`:"";
-  const res=a?`<div class="fb ${v>=1?"ok":v>0?"":"no"}">${v>=1?"<b>Tốt lắm!</b>":v>0?"<b>Được một nửa.</b>":"<b>Chưa đạt.</b>"} ${a.tx==="(bố mẹ chấm)"?"Bố mẹ đã chấm.":`Con nói: “${esc(a.tx)}”`}${a.ov!=null&&a.ov!==a.sc?" (bố mẹ đã chấm lại)":""}${a.tips&&a.tips.length&&(a.ov==null||a.ov<1)?"<br>"+a.tips.join("<br>"):""}
+  const res=a?`<div class="fb ${v>=1?"ok":v>0?"":"no"}">${v>=1?"<b>Tốt lắm!</b>":v>0?"<b>Được một nửa.</b>":"<b>Chưa đạt.</b>"} ${a.tx==="(bố mẹ chấm)"?"Bố mẹ đã chấm.":`Con nói: “${esc(a.tx)}”`}${a.conf!=null?` <span class="meta">· độ rõ ${Math.round(a.conf*100)}%</span>`:""}${a.ov!=null&&a.ov!==a.sc?" (bố mẹ đã chấm lại)":""}${a.tips&&a.tips.length&&(a.ov==null||a.ov<1)?"<br>"+a.tips.join("<br>"):""}
     <div class="smodel">Câu mẫu: <b>${esc(it.model)}</b> <button class="btn l" data-ssay="${esc(it.model)}">${IC.play}Nghe</button></div>
-    <div class="sov"><span>Bố mẹ chấm lại:</span>${[[1,"Đạt"],[.5,"Một nửa"],[0,"Chưa đạt"]].map(([x,l])=>`<button class="btn sm${v===x?" on":""}" data-sov="${it.id}" data-x="${x}">${l}</button>`).join("")}</div></div>`:"";
+    <details class="sovd"${a.ov!=null?" open":""}><summary>Máy chấm chưa đúng? Bố mẹ chấm lại</summary><div class="sov">${[[1,"Đạt"],[.5,"Một nửa"],[0,"Chưa đạt"]].map(([x,l])=>`<button class="btn sm${a.ov===x?" on":""}" data-sov="${it.id}" data-x="${x}">${l}</button>`).join("")}</div></details></div>`:"";
   return `<div class="q sq" id="sq-${it.id}"><span class="n">${it.n}.</span><div class="body">
    ${it.show||""}${qtxt}${outl}
    <div class="srow"><button class="btn l" data-sask="${it.id}">${IC.play}${it.rep?"Nghe câu mẫu":"Nghe câu hỏi"}</button>${S.g==="5"&&!it.long&&!showQ?`<button class="btn" data-sshow="${it.id}">Xem chữ</button>`:""}${S.g==="1"?`<button class="btn" data-vi="${esc(it.vi)}">${IC.vi}Đọc gợi ý</button>`:""}
@@ -1528,15 +1531,21 @@ function spQ(it,t){const a=t.a[it.id];const v=spVal(a);const showQ=S.g==="1"||it
     <div style="display:flex;gap:6px;flex-wrap:wrap"><input class="txt" style="flex:1;min-width:160px" data-skb="${it.id}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Câu trả lời câu ${it.n}"><button class="btn pri" data-skbc="${it.id}">Chấm</button></div>
     ${a?"":`<div class="sov"><span>Bố mẹ chấm:</span>${[[1,"Đạt"],[.5,"Một nửa"],[0,"Chưa đạt"]].map(([x,l])=>`<button class="btn sm" data-sov="${it.id}" data-x="${x}">${l}</button>`).join("")}</div>`}</div>
    ${res}</div></div>`}
-function spBar(E){const el=$("#spscore");if(!el)return;const t=spT(E.id);const d=E.items.filter(x=>t.a[x.id]).length;const tot=spTotal(E);el.innerHTML=`Đã nói ${d}/${E.items.length} câu · <b>${spFmt(tot/E.items.length*10)} / 10 điểm</b>`;
-  if(d===E.items.length){t.done=1;t.score=tot/E.items.length*10;save()}}
+function spBar(E){const el=$("#spscore");if(!el)return;const t=spT(E.id);const d=E.items.filter(x=>t.a[x.id]).length;const tot=spTotal(E);const sc10=tot/E.items.length*10;el.innerHTML=`Đã nói ${d}/${E.items.length} câu · <b>${spFmt(sc10)} / 10 điểm</b>`;
+  const vb=$("#spverdict");
+  if(d===E.items.length){t.done=1;t.score=sc10;save();
+    const lv=sc10>=8?["Tốt","ok","Con nói đúng ý và rõ ràng. Thử đề nói tiếp theo nhé."]:sc10>=6.5?["Khá","ok","Phần lớn câu đạt. Xem lại các câu Một nửa, nghe câu mẫu rồi nói lại."]:sc10>=5?["Đạt","ok","Con đã qua mức đạt. Luyện thêm các câu chưa đạt để lên mức Khá."]:["Chưa đạt","no","Con nghe lại câu mẫu của từng câu, tập nói theo, rồi bấm Xoá bài nói để làm lại."];
+    const weak=E.items.filter(x=>spVal(t.a[x.id])<1).map(x=>x.n);
+    if(vb){vb.hidden=false;vb.className="fb "+lv[1];vb.innerHTML=`<b style="font-size:1.15rem">Kết quả bài nói: ${lv[0]} · ${spFmt(sc10)}/10 điểm</b><br>${lv[2]}${weak.length?`<br>Câu cần luyện thêm: ${weak.join(", ")}.`:""}`}
+  }else if(vb)vb.hidden=true}
 function renderSpeak(){const g=S.g;const n=spN();const E=spExam(g,n);const t=spT(E.id);
   $("#levels").innerHTML="";$("#bar").style.display="none";
   $("#des").innerHTML=Array.from({length:10},(_,i)=>{const tt=S.sp["sp"+g+"-"+(i+1)];const sc=tt&&tt.done?spFmt(tt.score):"";return `<button class="de${i+1===n?" on":""}${sc?" ok":""}" data-spn="${i+1}" aria-label="Đề nói ${i+1}"><b>Đề nói ${i+1}</b><small>${sc?sc+" đ":"&nbsp;"}</small></button>`}).join("");
   const mic=canMic()?"":`<div class="note"><b>Micro:</b> trang này chưa nghe được micro (cần mở bằng Chrome qua link https, ví dụ link GitHub). Con vẫn luyện được: bấm micro trên bàn phím điện thoại để nói vào ô chữ, hoặc bố mẹ nghe con nói rồi chấm Đạt / Một nửa / Chưa đạt.</div>`;
   $("#paper").innerHTML=`<div class="paper"><div class="phead"><div><div class="crumb">LUYỆN THI NÓI · TIẾNG ANH ${g}</div><h2 style="font-size:1.45rem">Đề nói ${n} · ${GR[g].scope}</h2><p class="meta">${E.items.length} câu · mỗi câu 1 phần, đổi ra thang 10 điểm · khoảng ${g==="5"?"6–8":"4–5"} phút</p></div><div class="meta" id="spscore" style="text-align:right"></div></div>
-   <div class="note"><b>Thi nói giống trên lớp:</b> cô hỏi, con trả lời bằng lời. Bấm <b>Thi thử từ đầu</b>: máy đọc câu hỏi, rồi tự bật micro để con trả lời, xong câu này tự sang câu sau. Muốn làm từng câu thì bấm <b>Nghe câu hỏi</b> rồi <b>Trả lời</b>. Máy chấm theo ý chính và từ khóa, không chấm kỹ phát âm, nên bố mẹ ngồi nghe cùng và có thể chấm lại từng câu.${g==="5"?" Câu hỏi được giấu chữ giống thi thật; bấm <b>Xem chữ</b> nếu con chưa nghe ra.":""}</div>${mic}
+   <div class="note"><b>Thi nói giống trên lớp:</b> cô hỏi, con trả lời bằng lời. Bấm <b>Thi thử từ đầu</b>: máy đọc câu hỏi, rồi tự bật micro để con trả lời, xong câu này tự sang câu sau. Muốn làm từng câu thì bấm <b>Nghe câu hỏi</b> rồi <b>Trả lời</b>. Máy tự chấm từng câu: đúng ý chưa, có nói thành câu không, và nghe có rõ không (độ rõ). Nói xong cả đề, trang báo kết quả Tốt / Khá / Đạt / Chưa đạt. Nếu máy nghe nhầm, bố mẹ có thể chấm lại.${g==="5"?" Câu hỏi được giấu chữ giống thi thật; bấm <b>Xem chữ</b> nếu con chưa nghe ra.":""}</div>${mic}
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-sauto="1">${IC.play}Thi thử từ đầu</button><button class="btn" data-sreset="1">Xoá bài nói, làm lại</button></div>
+   <div id="spverdict" class="fb" hidden></div>
    ${E.parts.map(p=>`<section class="part"><div class="ph"><h2>${esc(p.t)}</h2><span class="pts">${esc(p.en)}</span></div><p class="meta">${esc(p.vi)}</p>${p.items.map(it=>spQ(it,t)).join("")}</section>`).join("")}
    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${n<10?`<button class="btn pri" data-spn="${n+1}">Sang Đề nói ${n+1} →</button>`:""}</div></div>`;
   spBar(E)}
